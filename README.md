@@ -4,7 +4,7 @@
 
 ## Build and install
 
-From the ZENO repository root, use Node.js 24 and npm.
+In the ZENO App checkout, this repository lives at `packages/sdk/zeno-sdk`. Run the workspace commands below from the ZENO App root with Node.js 24 and npm.
 
 ```sh
 npm ci
@@ -19,18 +19,18 @@ The package lives in this repository and its npm manifest marks it private. To i
 npm pack --workspace @zenoresearchlab/sdk
 ```
 
-In the consuming project's directory, run `npm install /path/to/the-generated.tgz` with the path to that file.
+If you cloned only the SDK, run `npm install` and `npm pack` from the SDK root to build the same tarball. In the consuming project's directory, run `npm install /path/to/the-generated.tgz` with the path to that file.
 
 ## Run the browser example
 
 The example reads the wallet's public mock USDC balance and lists its operations. It uses the existing ZENO wallet session. Serve the example with the same scheme, host and port as the ZENO App so the browser can use the session cookie for `/api/auth/session` and `/api/protocol/assets`. A separate application's frontend can use the package when it shares that origin. Authentication from a different website is outside the current SDK.
 
-From the repository root, bundle the example and serve it through the local app.
+From the ZENO App root, bundle the example and serve it through the local app.
 
 ```sh
 mkdir -p public/sdk-example
-cp packages/sdk/examples/account/index.html public/sdk-example/index.html
-npm exec --offline -- esbuild packages/sdk/examples/account/account.js --bundle --platform=browser --format=esm --outfile=public/sdk-example/account.js
+cp packages/sdk/zeno-sdk/examples/account/index.html public/sdk-example/index.html
+npm exec --offline -- esbuild packages/sdk/zeno-sdk/examples/account/account.js --bundle --platform=browser --format=esm --outfile=public/sdk-example/account.js
 npm run dev
 ```
 
