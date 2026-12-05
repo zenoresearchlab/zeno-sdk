@@ -4,15 +4,17 @@ const operationEvent = parseAbiItem("event UserOperationEvent(bytes32 indexed us
 const operationSelector = toEventSelector(operationEvent);
 const addressTopic = /^0x0{24}[0-9a-f]{40}$/i;
 /** Reads canonical inclusion of one operation in a bundled transaction at observation time. */
-export async function inspectQozmoOperationReceipt(client, request) {
+export async function inspectUserOperationReceipt(client, request) {
     if (!Number.isSafeInteger(request.chainId) || request.chainId < 1 ||
         !isAddress(request.account) || request.account.toLowerCase() === zeroAddress ||
         !isHash(request.transactionHash) || !isHash(request.userOpHash)) {
         throw new Error("Invalid account, chain ID, or operation receipt hash.");
     }
-    const { chainId, transactionHash, userOpHash } = request;
+    const { chainId, transactionHash, userOpHash, entryPoint = entryPoint07Address } = request;
+    if (!isAddress(entryPoint) || entryPoint === zeroAddress)
+        throw new Error("Invalid EntryPoint address.");
     const account = getAddress(request.account);
-    const identity = { chainId, transactionHash, userOpHash, account, entryPoint: entryPoint07Address };
+    const identity = { chainId, transactionHash, userOpHash, account, entryPoint: getAddress(entryPoint) };
     const unverified = (reason) => ({ ...identity, status: "unverified", reason });
     const network = await client.getChainId().catch(() => { throw new Error("Could not read the RPC chain ID."); });
     if (network !== chainId || (client.chain && client.chain.id !== chainId)) {
@@ -40,7 +42,7 @@ export async function inspectQozmoOperationReceipt(client, request) {
         return unverified("outer-reverted");
     if (receipt.status !== "success")
         return unverified("invalid-receipt");
-    const events = receipt.logs.filter(log => log.address?.toLowerCase() === entryPoint07Address.toLowerCase() &&
+    const events = receipt.logs.filter(log => log.address?.toLowerCase() === entryPoint.toLowerCase() &&
         log.topics?.[0]?.toLowerCase() === operationSelector &&
         log.topics[1]?.toLowerCase() === userOpHash.toLowerCase());
     if (events.length === 0)

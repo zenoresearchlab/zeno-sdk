@@ -5,18 +5,20 @@ import {
 } from "viem";
 import { entryPoint07Address } from "viem/account-abstraction";
 
-export type QozmoOperationReceiptRequest = {
+export type UserOperationReceiptRequest = {
   chainId: number;
   account: Address;
   transactionHash: Hash;
   userOpHash: Hash;
+  /** Trusted v0.7-compatible EntryPoint from the application's chain configuration. */
+  entryPoint?: Address;
 };
 
 type UnverifiedReason =
   | "invalid-receipt" | "noncanonical-block" | "outer-reverted"
   | "missing-event" | "ambiguous-event" | "invalid-event";
 
-export type QozmoOperationReceipt = QozmoOperationReceiptRequest & { entryPoint: Address } & (
+export type UserOperationReceipt = UserOperationReceiptRequest & { entryPoint: Address } & (
   | { status: "not-found" }
   | { status: "unverified"; reason: UnverifiedReason }
   | { status: "succeeded" | "execution-reverted"; blockNumber: bigint; blockHash: Hash;
@@ -28,18 +30,19 @@ const operationSelector = toEventSelector(operationEvent);
 const addressTopic = /^0x0{24}[0-9a-f]{40}$/i;
 
 /** Reads canonical inclusion of one operation in a bundled transaction at observation time. */
-export async function inspectQozmoOperationReceipt(
-  client: PublicClient, request: QozmoOperationReceiptRequest,
-): Promise<QozmoOperationReceipt> {
+export async function inspectUserOperationReceipt(
+  client: PublicClient, request: UserOperationReceiptRequest,
+): Promise<UserOperationReceipt> {
   if (!Number.isSafeInteger(request.chainId) || request.chainId < 1 ||
       !isAddress(request.account) || request.account.toLowerCase() === zeroAddress ||
       !isHash(request.transactionHash) || !isHash(request.userOpHash)) {
     throw new Error("Invalid account, chain ID, or operation receipt hash.");
   }
-  const { chainId, transactionHash, userOpHash } = request;
+  const { chainId, transactionHash, userOpHash, entryPoint = entryPoint07Address } = request;
+  if (!isAddress(entryPoint) || entryPoint === zeroAddress) throw new Error("Invalid EntryPoint address.");
   const account = getAddress(request.account);
-  const identity = { chainId, transactionHash, userOpHash, account, entryPoint: entryPoint07Address };
-  const unverified = (reason: UnverifiedReason): QozmoOperationReceipt =>
+  const identity = { chainId, transactionHash, userOpHash, account, entryPoint: getAddress(entryPoint) };
+  const unverified = (reason: UnverifiedReason): UserOperationReceipt =>
     ({ ...identity, status: "unverified", reason });
 
   const network = await client.getChainId().catch(() => { throw new Error("Could not read the RPC chain ID."); });
@@ -66,7 +69,7 @@ export async function inspectQozmoOperationReceipt(
   if (receipt.status !== "success") return unverified("invalid-receipt");
 
   const events = receipt.logs.filter(log =>
-    log.address?.toLowerCase() === entryPoint07Address.toLowerCase() &&
+    log.address?.toLowerCase() === entryPoint.toLowerCase() &&
     log.topics?.[0]?.toLowerCase() === operationSelector &&
     log.topics[1]?.toLowerCase() === userOpHash.toLowerCase());
   if (events.length === 0) return unverified("missing-event");

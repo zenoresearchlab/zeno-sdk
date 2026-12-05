@@ -1,8 +1,8 @@
 {
   "name": "@zenoresearchlab/sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "TypeScript SDK for ZENO protocol clients and Qozmo wallet integrations",
+  "description": "TypeScript SDK for post-quantum signatures, EVM wallet workflows and ZENO protocol clients",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -11,9 +11,9 @@
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./assets": { "types": "./dist/assets.d.ts", "default": "./dist/assets.js" },
     "./assets/*": { "types": "./dist/assets/*.d.ts", "default": "./dist/assets/*.js" },
-    "./qozmo/payments": { "types": "./dist/qozmo/payments.d.ts", "default": "./dist/qozmo/payments.js" },
-    "./qozmo/proofs": { "types": "./dist/qozmo/proofs.d.ts", "default": "./dist/qozmo/proofs.js" },
-    "./qozmo/receipts": { "types": "./dist/qozmo/receipts.d.ts", "default": "./dist/qozmo/receipts.js" },
+    "./quantum/signatures": { "types": "./dist/quantum/signatures.d.ts", "default": "./dist/quantum/signatures.js" },
+    "./wallet/payments": { "types": "./dist/wallet/payments.d.ts", "default": "./dist/wallet/payments.js" },
+    "./wallet/receipts": { "types": "./dist/wallet/receipts.d.ts", "default": "./dist/wallet/receipts.js" },
     "./engine/*": { "types": "./dist/engine/*.d.ts", "default": "./dist/engine/*.js" },
     "./gateway/*": { "types": "./dist/gateway/*.d.ts", "default": "./dist/gateway/*.js" }
   },

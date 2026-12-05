@@ -1,12 +1,14 @@
 import { type Address, type Hash, type PublicClient } from "viem";
-export type QozmoOperationReceiptRequest = {
+export type UserOperationReceiptRequest = {
     chainId: number;
     account: Address;
     transactionHash: Hash;
     userOpHash: Hash;
+    /** Trusted v0.7-compatible EntryPoint from the application's chain configuration. */
+    entryPoint?: Address;
 };
 type UnverifiedReason = "invalid-receipt" | "noncanonical-block" | "outer-reverted" | "missing-event" | "ambiguous-event" | "invalid-event";
-export type QozmoOperationReceipt = QozmoOperationReceiptRequest & {
+export type UserOperationReceipt = UserOperationReceiptRequest & {
     entryPoint: Address;
 } & ({
     status: "not-found";
@@ -22,5 +24,5 @@ export type QozmoOperationReceipt = QozmoOperationReceiptRequest & {
     actualGasUsed: bigint;
 });
 /** Reads canonical inclusion of one operation in a bundled transaction at observation time. */
-export declare function inspectQozmoOperationReceipt(client: PublicClient, request: QozmoOperationReceiptRequest): Promise<QozmoOperationReceipt>;
+export declare function inspectUserOperationReceipt(client: PublicClient, request: UserOperationReceiptRequest): Promise<UserOperationReceipt>;
 export {};

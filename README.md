@@ -1,6 +1,6 @@
-# ZENO browser SDK
+# ZENO SDK
 
-`@zenoresearchlab/sdk` is the TypeScript package used by ZENO App. Its protocol clients use the signed-in wallet session for Assets, Engine, Gateway and Contracts. Its Qozmo wallet helpers work from any origin, including a wallet extension, without a ZENO session.
+`@zenoresearchlab/sdk` is a TypeScript toolkit for wallet developers. Use it to sign and verify messages with post-quantum keys, encode native EVM payment requests, or check a smart-account operation. These modules run independently of a ZENO deployment or session. The package also includes the authenticated protocol clients used by ZENO App.
 
 ## Build and install
 
@@ -21,9 +21,86 @@ npm pack --workspace @zenoresearchlab/sdk
 
 If you cloned only the SDK, run `npm install` and `npm pack` from the SDK root to build the same tarball. In the consuming project's directory, run `npm install /path/to/the-generated.tgz` with the path to that file.
 
-## Run the browser example
+## Entry points
 
-The example reads the wallet's public mock USDC balance and lists its operations. It uses the existing ZENO wallet session. Serve the example with the same scheme, host and port as the ZENO App so the browser can use the session cookie for `/api/auth/session` and `/api/protocol/assets`. A separate application's frontend can use the package when it shares that origin. Authentication from a different website is outside the current SDK.
+| Import | Purpose |
+| --- | --- |
+| `@zenoresearchlab/sdk/quantum/signatures` | Generate or restore a signer and verify detached post-quantum signatures locally. |
+| `@zenoresearchlab/sdk/wallet/payments` | Create and parse an ERC-681 native payment URI for a chain selected by your application. |
+| `@zenoresearchlab/sdk/wallet/receipts` | Check the execution of one ERC-4337 v0.7 UserOperation through your own viem public client. |
+| `@zenoresearchlab/sdk` | Call `connectProtocolClient()` after ZENO wallet sign-in to use Assets, Engine, Gateway and Contracts. |
+| `@zenoresearchlab/sdk/assets` | Use `assetClient` for ZENO asset operations and `assetUnits` to convert decimal strings to six-decimal base units. |
+
+## Add post-quantum signatures to a wallet
+
+Choose `ML-DSA-65` or `SLH-DSA-SHA2-256f` and define the exact message bytes and signing context your application accepts. The context is a 1–255 byte identifier for your application, purpose and format version. Both parties supply the same context when signing and verifying. [NIST FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) · [NIST FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
+
+```ts
+import {
+  createQuantumSigner, verifyQuantumSignature,
+} from "@zenoresearchlab/sdk/quantum/signatures";
+
+const signer = createQuantumSigner("ML-DSA-65");
+const bytes = new TextEncoder();
+const context = bytes.encode("example.wallet/document-approval/v1");
+const message = bytes.encode("Approve document 42, revision 3");
+
+try {
+  const publicKey = signer.publicKey;
+  const signature = signer.sign(message, context);
+  const valid = verifyQuantumSignature({
+    algorithm: signer.algorithm, publicKey, message, signature, context,
+  });
+  console.log(valid); // true
+} finally {
+  signer.destroy();
+}
+```
+
+`createQuantumSigner` creates an in-memory key and exposes its public key. For a persistent identity, use `restoreQuantumSigner(algorithm, seed)` from the first enrollment onward. Generate and protect an independent cryptographically random seed in your wallet's keystore. ML-DSA-65 requires 32 bytes and SLH-DSA-SHA2-256f requires 96 bytes. Restoring from the same algorithm and seed reproduces the public key. Call `destroy()` on lock to clear the signer's secret-key buffer and disable further signing.
+
+A verifier should obtain the expected public key from the application's enrollment record and use its own expected algorithm, message and context. For wallet sign-in, the service should issue an expiring challenge and consume it once. These signatures authenticate off-chain messages. Enforcing post-quantum approval for EVM spending requires a compatible account validator.
+
+## Request a native payment
+
+Encode the chain, recipient and exact amount in the chain's smallest native unit. The resulting URI can be shared directly or encoded as a QR code. Wallets can parse the URI and show the decoded request for review. [ERC-681](https://eips.ethereum.org/EIPS/eip-681)
+
+```ts
+import {
+  createNativePaymentUri, parseNativePaymentUri, type NativePayment,
+} from "@zenoresearchlab/sdk/wallet/payments";
+
+export function preparePayment(payment: NativePayment) {
+  const uri = createNativePaymentUri(payment);
+  const { chainId, recipient, amountBaseUnits } = parseNativePaymentUri(uri);
+  return { uri, chainId, recipient, amountBaseUnits };
+}
+```
+
+Pass `amountBaseUnits` as a positive `bigint`. For example, `5_000_000_000_000_000n` represents 0.005 native tokens on a chain with 18 decimal places. Creating or reading a URI makes no RPC call.
+
+## Inspect a smart-account receipt
+
+Supply a viem client for the expected chain, the sender account, the bundle transaction hash and the UserOperation hash. The SDK checks the event emitted by the canonical v0.7 EntryPoint by default. Set `entryPoint` from your application's trusted chain configuration when using a compatible custom deployment. [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337)
+
+```ts
+import type { PublicClient } from "viem";
+import {
+  inspectUserOperationReceipt, type UserOperationReceiptRequest,
+} from "@zenoresearchlab/sdk/wallet/receipts";
+
+export async function checkOperation(client: PublicClient, request: UserOperationReceiptRequest) {
+  const receipt = await inspectUserOperationReceipt(client, request);
+  if (receipt.status === "unverified") return receipt.reason;
+  return receipt.status;
+}
+```
+
+`succeeded` and `execution-reverted` describe the matched operation at the observed canonical block. `not-found` means the RPC has no bundle receipt yet. `unverified` includes a reason such as a missing event or a changed block hash. Network mismatches and RPC failures reject the promise. Apply your chain's finality policy before treating the result as settled.
+
+## Run the ZENO account example
+
+The example reads the wallet's public mock USDC balance and lists its operations. It uses the existing ZENO wallet session. Serve the example with the same scheme, host and port as the ZENO App so the browser can use the session cookie for `/api/auth/session` and `/api/protocol/assets`.
 
 From the ZENO App root, bundle the example and serve it through the local app.
 
@@ -35,76 +112,3 @@ npm run dev
 ```
 
 Open [ZENO App](http://localhost:3000/app), connect your wallet and sign the challenge. In the same browser, open the [account example](http://localhost:3000/sdk-example/index.html). An active asset deployment supplies the balance and activity. If public token data is unavailable, the example displays the status returned by the API. These files in `public/sdk-example` are local build output.
-
-## Entry points
-
-| Import | Usage |
-| --- | --- |
-| `@zenoresearchlab/sdk` | Call `connectProtocolClient()` after wallet sign-in. Use `client.session`, `client.assets`, or its Engine, Gateway and Contracts methods. |
-| `@zenoresearchlab/sdk/assets` | Import `assetClient` for asset operations and `assetUnits` to convert a decimal string to six-decimal base units. |
-| `@zenoresearchlab/sdk/qozmo/payments` | Create a native-currency invoice and encode it for the Qozmo dashboard or an ERC-681 QR code. |
-| `@zenoresearchlab/sdk/qozmo/proofs` | Verify an exported Qozmo Quantum Lab v1 proof locally using SLH-DSA-SHA2-256f. |
-| `@zenoresearchlab/sdk/qozmo/receipts` | Read the execution outcome of one ERC-4337 v0.7 operation through a supplied viem public client. |
-
-The app's [SDK quickstart](http://localhost:3000/docs/developers/quickstart) walks through wallet sign-in and encrypted addition. The [API reference](http://localhost:3000/docs/developers/api-reference) covers the inputs, outputs and access requirements of each method.
-
-## Qozmo wallet integrations
-
-### Request a native payment
-
-Pass the recipient selected by the merchant and the wallet origin configured by your application. The example requests exactly 0.005 test ETH on Robinhood Testnet. Creating the invoice generates a UUID and a 24-hour validity window. An explicit `expiresAt` may extend the window to 30 days.
-
-```ts
-import type { Address } from "viem";
-import {
-  createQozmoPaymentRequest, qozmoPaymentLink, qozmoPaymentUri,
-} from "@zenoresearchlab/sdk/qozmo/payments";
-
-export function requestTestPayment(recipient: Address, trustedWalletOrigin: string) {
-  const invoice = createQozmoPaymentRequest({
-    chainId: 46630, recipient, amount: "0.005", label: "Test payment",
-  });
-  return {
-    invoice,
-    walletLink: qozmoPaymentLink(invoice, trustedWalletOrigin),
-    qrPayload: qozmoPaymentUri(invoice),
-  };
-}
-```
-
-The dashboard link preserves the label, ID and expiry. The QR payload carries the chain, address and integer amount in base units. A saved QR can still be scanned after expiry. Recheck the invoice window and received amount when crediting a payment. [Qozmo payment format](https://github.com/qozmowallet/qozmowallet/blob/main/lib/wallet/payments.ts)
-
-### Verify a Quantum Lab proof
-
-Import the public JSON file exported by the wallet. Supply a fingerprint you obtained independently to check a known identity. The verifier returns signed metadata on success and `null` for a malformed proof, a bad signature or a mismatch with the supplied expectations.
-
-```ts
-import type { Hex } from "viem";
-import { verifyQozmoKeyProof } from "@zenoresearchlab/sdk/qozmo/proofs";
-
-export async function checkKnownKey(json: string, trustedFingerprint: Hex) {
-  return verifyQozmoKeyProof(json, { fingerprint: trustedFingerprint, chainId: 46630 });
-}
-```
-
-The signer chooses the nonce and timestamp. A saved proof demonstrates possession of the SLH-DSA key when it was created. The EVM address is signed context. Wallet login, proof freshness and transaction approval each need their own checks. [Qozmo Quantum Lab proof format](https://github.com/qozmowallet/qozmowallet/blob/main/lib/wallet/quantum.ts)
-
-### Inspect a smart-account receipt
-
-Pass a public RPC client for the selected chain, the bundle transaction hash and the wallet's UserOperation hash. These hashes identify different objects. The SDK matches the account and operation against the canonical v0.7 EntryPoint event in the transaction receipt.
-
-```ts
-import { createPublicClient, http } from "viem";
-import { inspectQozmoOperationReceipt } from "@zenoresearchlab/sdk/qozmo/receipts";
-
-const client = createPublicClient({ transport: http("https://rpc.testnet.chain.robinhood.com") });
-const receipt = await inspectQozmoOperationReceipt(client, {
-  chainId: 46630,
-  account: "0xdb09E41fC28EDD6f2dC38C00D6A9340625Ce4A3B",
-  transactionHash: "0xc24e471f61c604bf48032ff734a2c967f0c8ec14dd0be675eec12339e818a376",
-  userOpHash: "0x4910e18b580d13a43f22312e684ca2f422fa58173159993d2878fb11a575d40b",
-});
-console.log(receipt.status); // succeeded for this historical operation
-```
-
-`succeeded` and `execution-reverted` report the matched operation's outcome at the observed block. `not-found` means the node has no receipt for the bundle hash. `unverified` includes a reason, such as a missing event or a block hash that no longer matches. A network mismatch or transport failure rejects the promise. An application that releases funds should independently match the intended payment and apply its chain finality policy. [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337)
